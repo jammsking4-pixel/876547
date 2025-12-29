@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Photo Share Demo</title>
+    <script src="https://unpkg.com/peerjs@1.4.7/dist/peerjs.min.js"></script>
+</head>
+<body>
+    <h1>Photo Share Demo</h1>
+    <p>With permission, take and send photos over the network. No codes needed—connects automatically.</p>
+    
+    <div id="roleSelection">
+        <button id="senderButton">I'm the Sender (Camera Device)</button>
+        <button id="receiverButton">I'm the Receiver (Viewing Device)</button>
+    </div>
+    
+    <div id="senderUI" style="display:none;">
+        <p>Start camera and stream photos directly.</p>
+        <button id="startCamera">Start Camera and Stream</button>
+        <button id="takePhoto" disabled>Take Photo</button>
+        <button id="sendPhoto" disabled>Send Photo</button>
+        <video id="localVideo" width="320" height="240" autoplay muted></video>
+        <canvas id="canvas" style="display:none;"></canvas>
+    </div>
+    
+    <div id="receiverUI" style="display:none;">
+        <p>Photos will appear here with download options. Auto-connected.</p>
+        <div id="photoList"></div>
+    </div>
+    
+    <script>
+        const roleSelection = document.getElementById('roleSelection');
+        const senderUI = document.getElementById('senderUI');
+        const receiverUI = document.getElementById('receiverUI');
+        const senderButton = document.getElementById('senderButton');
+        const receiverButton = document.getElementById('receiverButton');
+        const startCamera = document.getElementById('startCamera');
+        const takePhoto = document.getElementById('takePhoto');
+        const sendPhoto = document.getElementById('sendPhoto');
+        const localVideo = document.getElementById('localVideo');
+        const canvas = document.getElementById('canvas');
+        const photoList = document.getElementById('photoList');
+        
+        let peer;
+        let conn;
+        let localStream;
+        let photoCounter = 0;
+        
+        // Role selection
+        senderButton.addEventListener('click', () => {
+            roleSelection.style.display = 'none';
+            senderUI.style.display = 'block';
+            peer = new Peer();  // Sender gets a random ID
+        });
+        
+        receiverButton.addEventListener('click', () => {
+            roleSelection.style.display = 'none';
+            receiverUI.style.display = 'block';
+            peer = new Peer('desktop-receiver');  // Fixed ID for receiver
+            peer.on('connection', (connection) => {
+                conn = connection;
+                conn.on('data', (data) => {
+                    // Receive photo and display with download
+                    photoCounter++;
+                    const container = document.createElement('div');
+                    const img = document.createElement('img');
+                    img.src = data;
+                    img.width = 320;
+                    const downloadLink = document.createElement('a');
+                    downloadLink.href = data;
+                    downloadLink.download = `photo_${photoCounter}.png`;
+                    downloadLink.textContent = 'Download to Folder (e.g., sst)';
+                    downloadLink.style.display = 'block';
+                    container.appendChild(img);
+                    container.appendChild(downloadLink);
+                    photoList.appendChild(container);
+                });
+            });
+        });
+        
+        // Sender: Start camera and connect to fixed receiver ID
+        startCamera.addEventListener('click', async () => {
+            try {
+                localStream = await navigator.mediaDevices.getUserMedia({ video: true });
+                localVideo.srcObject = localStream;
+                conn = peer.connect('desktop-receiver');  // Connect to receiver
+                takePhoto.disabled = false;
+            } catch (error) {
+                alert('Camera access denied.');
+            }
+        });
+        
+        // Take photo
+        takePhoto.addEventListener('click', () => {
+            const context = canvas.getContext('2d');
+            canvas.width = localVideo.videoWidth;
+            canvas.height = localVideo.videoHeight;
+            context.drawImage(localVideo, 0, 0);
+            const dataUrl = canvas.toDataURL('image/png');
+            sendPhoto.disabled = false;
+            window.currentPhoto = dataUrl;
+        });
+        
+        // Send photo
+        sendPhoto.addEventListener('click', () => {
+            if (conn && window.currentPhoto) {
+                conn.send(window.currentPhoto);
+                alert('Photo sent!');
+                sendPhoto.disabled = true;
+            }
+        });
+    </script>
+</body>
+</html>
